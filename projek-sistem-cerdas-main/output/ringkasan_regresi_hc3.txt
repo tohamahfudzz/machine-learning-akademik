@@ -1,0 +1,33 @@
+                            OLS Regression Results                            
+==============================================================================
+Dep. Variable:       Final_Exam_Score   R-squared:                       0.837
+Model:                            OLS   Adj. R-squared:                  0.837
+Method:                 Least Squares   F-statistic:                     2982.
+Date:                Fri, 18 Dec 2026   Prob (F-statistic):               0.00
+Time:                        08:50:55   Log-Likelihood:                -11924.
+No. Observations:                4000   AIC:                         2.386e+04
+Df Residuals:                    3992   BIC:                         2.391e+04
+Df Model:                           7                                         
+Covariance Type:                  HC3                                         
+=============================================================================================
+                                coef    std err          t      P>|t|      [0.025      0.975]
+---------------------------------------------------------------------------------------------
+const                        -4.3061      0.925     -4.655      0.000      -6.120      -2.492
+Study_Hours_Per_Day           5.4187      0.042    129.891      0.000       5.337       5.500
+Attendance_Percentage         0.2388      0.007     36.058      0.000       0.226       0.252
+AI_Tools_Usage_Hours          0.5435      0.061      8.954      0.000       0.425       0.663
+Sleep_Hours_Per_Night         0.9270      0.069     13.401      0.000       0.791       1.063
+Previous_GPA                  6.5790      0.170     38.790      0.000       6.246       6.911
+X4a_Concept_Understanding     6.0394      0.187     32.254      0.000       5.672       6.406
+X4b_Summarization             2.9841      0.203     14.684      0.000       2.586       3.383
+==============================================================================
+Omnibus:                       67.826   Durbin-Watson:                   2.002
+Prob(Omnibus):                  0.000   Jarque-Bera (JB):              122.791
+Skew:                          -0.101   Prob(JB):                     2.17e-27
+Kurtosis:                       3.834   Cond. No.                     1.03e+03
+==============================================================================
+
+Notes:
+[1] Standard Errors are heteroscedasticity robust (HC3)
+[2] The condition number is large, 1.03e+03. This might indicate that there are
+strong multicollinearity or other numerical problems.
