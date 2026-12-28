@@ -1,109 +1,456 @@
-from pathlib import Path
-import joblib
-import pandas as pd
+
 import streamlit as st
+import pandas as pd
+import joblib
 
-st.set_page_config(page_title='Prediksi Performa Akademik', page_icon='📚', layout='wide')
+from pathlib import Path
+
+
+# =========================================================
+# 1. KONFIGURASI HALAMAN
+# =========================================================
+
+st.set_page_config(
+    page_title="Prediksi Performa Akademik",
+    page_icon="🎓",
+    layout="wide"
+)
+
 BASE = Path(__file__).resolve().parent
-MODEL_PATH = BASE / 'output' / 'model_regresi_linear.joblib'
-PLOT_PATH = BASE / 'output' / 'actual_vs_predicted.png'
 
-st.markdown('''<style>
-.block-container {max-width: 1100px; padding-top: 2rem;}
-.hero {background:linear-gradient(120deg,#102a43,#146c94); color:white; padding:2rem; border-radius:18px; margin-bottom:1.2rem;}
-.hero h1 {color:white; margin:0 0 .5rem;}
-.hero p {color:#e2f2ff; margin:0;}
-</style>''', unsafe_allow_html=True)
-st.markdown('''<div class="hero"><h1>Prediksi Performa Akademik</h1><p>Estimasi nilai ujian akhir menggunakan Regresi Linear Berganda</p></div>''', unsafe_allow_html=True)
+MODEL_PATH = BASE / "output" / "model_regresi_linear.joblib"
+PLOT_PATH = BASE / "output" / "actual_vs_predicted.png"
 
-with st.expander('Tujuan aplikasi dan cara penggunaan', expanded=True):
-    st.write('Aplikasi ini membantu memperkirakan nilai ujian akhir berdasarkan kebiasaan belajar, kehadiran, penggunaan AI, tidur, dan IPK sebelumnya. Hasilnya adalah estimasi, bukan nilai aktual atau penilaian resmi.')
-    st.markdown('''1. Isi variabel numerik yang tersedia pada formulir.
-2. Pilih tujuan utama penggunaan AI.
-3. Tekan **Prediksi nilai ujian** untuk melihat hasil.
-4. Jika input numerik kosong, sistem menggunakan median data training. Periksa informasi imputasi pada hasil.''')
 
-with st.expander('Metode pembuatan model'):
-    st.markdown('''**Multiple Linear Regression (Regresi Linear Berganda)** digunakan untuk memodelkan hubungan beberapa prediktor dengan nilai ujian akhir.
+# =========================================================
+# 2. CUSTOM CSS
+# =========================================================
 
-- Dataset berisi 5.000 baris; 80% untuk training dan 20% untuk testing.
-- Lima fitur numerik dan dua fitur dummy digunakan sebagai prediktor. ID mahasiswa tidak digunakan.
-- Nilai numerik kosong diisi menggunakan median yang dipelajari dari data training. Kategori *Direct Assignment Solving* menjadi referensi.
-- Model dilatih pada data training dan dievaluasi pada data testing menggunakan MAE, MSE, RMSE, dan R².
-- Analisis statistik mencakup uji F, uji t, HC3, VIF, Breusch–Pagan, dan Jarque–Bera. Uji Jarque–Bera menolak normalitas residual pada taraf 5%.
+st.markdown("""
+<style>
+.hero {
+    padding: 30px;
+    border-radius: 15px;
+    background: linear-gradient(120deg, #172554, #2563eb);
+    color: white;
+    margin-bottom: 25px;
+}
 
-Aplikasi memuat model dan imputer yang sudah disimpan, tanpa melatih ulang model saat pengguna melakukan prediksi.''')
+.hero h1 {
+    color: white;
+    margin-bottom: 10px;
+}
 
-st.subheader('Performa model')
-st.caption('Hasil evaluasi testing pada eksperimen sebelumnya (bukan dihitung ulang di halaman ini).')
-a,b,c,d = st.columns(4)
-a.metric('R² testing', '0,8366')
-b.metric('MAE', '3,8775')
-c.metric('MSE', '23,2919')
-d.metric('RMSE', '4,8262')
-st.caption('R² testing menunjukkan sekitar 83,66% variasi nilai target pada data testing dijelaskan oleh model. MAE adalah rata-rata selisih absolut dalam poin nilai.')
-if PLOT_PATH.is_file():
-    st.image(str(PLOT_PATH), caption='Actual vs Predicted — perbandingan nilai aktual dan prediksi', use_container_width=True)
+.hero p {
+    color: #e0e7ff;
+    font-size: 16px;
+}
+
+div[data-testid="stMetric"] {
+    background-color: rgba(128, 128, 128, 0.08);
+    padding: 18px;
+    border-radius: 12px;
+}
+
+.stButton button {
+    width: 100%;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+# =========================================================
+# 3. HEADER
+# =========================================================
+
+st.markdown("""
+<div class="hero">
+    <h1>🎓 Prediksi Performa Akademik Mahasiswa</h1>
+    <p>
+        Sistem prediksi nilai ujian akhir mahasiswa menggunakan
+        metode Multiple Linear Regression.
+    </p>
+</div>
+""", unsafe_allow_html=True)
+
+
+# =========================================================
+# 4. TUJUAN DAN PETUNJUK PENGGUNAAN
+# =========================================================
+
+with st.expander("📌 Tujuan dan Cara Penggunaan", expanded=True):
+
+    st.markdown("""
+    ### Tujuan Sistem
+
+    Sistem ini dikembangkan untuk memperkirakan nilai ujian akhir
+    mahasiswa berdasarkan beberapa faktor yang berkaitan dengan
+    aktivitas dan kebiasaan belajar.
+
+    Faktor yang digunakan meliputi:
+
+    - Durasi belajar per hari.
+    - Persentase kehadiran.
+    - Durasi penggunaan AI.
+    - Durasi tidur.
+    - GPA sebelumnya.
+    - Tujuan penggunaan AI.
+
+    ### Cara Penggunaan
+
+    1. Masukkan nama mahasiswa.
+    2. Isi data kebiasaan belajar pada formulir.
+    3. Pilih tujuan penggunaan AI.
+    4. Tekan tombol **Prediksi Nilai**.
+    5. Sistem akan menampilkan estimasi nilai ujian akhir.
+    """)
+
+
+# =========================================================
+# 5. METODOLOGI PENELITIAN
+# =========================================================
+
+with st.expander("📚 Metodologi dan Informasi Model"):
+
+    st.markdown("""
+    ### Metode yang Digunakan
+
+    Model menggunakan metode **Multiple Linear Regression**
+    untuk menganalisis hubungan antara beberapa variabel independen
+    dengan nilai ujian akhir mahasiswa sebagai variabel dependen.
+
+    ### Dataset
+
+    - Jumlah data: 5.000 mahasiswa.
+    - Data pelatihan: 80% (4.000 data).
+    - Data pengujian: 20% (1.000 data).
+    - Pembagian data menggunakan `random_state=42`.
+
+    ### Variabel Penelitian
+
+    **Variabel dependen (Y):**
+    - Final Exam Score.
+
+    **Variabel independen (X):**
+    - Study Hours Per Day.
+    - Attendance Percentage.
+    - AI Tools Usage Hours.
+    - Sleep Hours Per Night.
+    - Previous GPA.
+    - Concept Understanding.
+    - Summarization.
+
+    Direct Assignment Solving digunakan sebagai kategori referensi
+    pada variabel tujuan penggunaan AI.
+
+    ### Preprocessing
+
+    Penanganan missing value menggunakan
+    `SimpleImputer` dengan strategi median.
+
+    ### Pengujian Statistik
+
+    Model juga dievaluasi menggunakan:
+
+    - Uji F untuk pengujian model secara simultan.
+    - Uji t untuk pengujian variabel secara parsial.
+    - HC3 Robust Standard Errors.
+    - Variance Inflation Factor (VIF).
+    - Breusch-Pagan.
+    - Jarque-Bera.
+    """)
+
+
+# =========================================================
+# 6. HASIL EVALUASI MODEL
+# =========================================================
+
+st.header("📊 Performa Model")
+
+st.caption(
+    "Hasil evaluasi model berdasarkan data pengujian "
+    "sebanyak 1.000 data."
+)
+
+col1, col2, col3, col4 = st.columns(4)
+
+col1.metric("R² Score", "83,66%")
+col2.metric("MAE", "3,8775")
+col3.metric("MSE", "23,2919")
+col4.metric("RMSE", "4,8262")
+
+st.markdown("""
+**Interpretasi:**
+
+Nilai R² sebesar 83,66% menunjukkan bahwa model dapat menjelaskan
+sekitar 83,66% variasi nilai ujian akhir pada data pengujian.
+Sementara itu, RMSE sebesar 4,8262 menunjukkan besarnya kesalahan
+prediksi dalam satuan nilai ujian.
+""")
+
+st.divider()
+
+
+# =========================================================
+# 7. VISUALISASI HASIL PREDIKSI
+# =========================================================
+
+st.header("📈 Visualisasi Actual vs Predicted")
+
+if PLOT_PATH.exists():
+
+    st.image(
+        str(PLOT_PATH),
+        caption="Perbandingan nilai aktual dan nilai hasil prediksi",
+        use_container_width=True
+    )
+
 else:
-    st.info('Grafik belum tersedia. Letakkan actual_vs_predicted.png di folder output.')
+
+    st.warning(
+        "Gambar actual_vs_predicted.png tidak ditemukan "
+        "di dalam folder output."
+    )
+
+
+st.divider()
+
+
+# =========================================================
+# 8. MEMUAT MODEL
+# =========================================================
 
 @st.cache_resource
-def load_artifact(path, modified_time):
-    artifact = joblib.load(path)
-    required = {'model', 'imputer', 'features', 'numeric_features'}
-    if not isinstance(artifact, dict) or not required.issubset(artifact):
-        raise ValueError('Artefak belum berisi model dan imputer yang diperlukan.')
+def load_model():
+
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"File model tidak ditemukan: {MODEL_PATH}"
+        )
+
+    artifact = joblib.load(MODEL_PATH)
+
+    required_keys = [
+        "model",
+        "imputer",
+        "features",
+        "numeric_features"
+    ]
+
+    for key in required_keys:
+
+        if key not in artifact:
+            raise KeyError(
+                f"Komponen '{key}' tidak ditemukan dalam file model."
+            )
+
     return artifact
 
-st.subheader('Form prediksi')
+
 try:
-    artifact = load_artifact(str(MODEL_PATH), MODEL_PATH.stat().st_mtime_ns)
-except FileNotFoundError:
-    st.error('Model tidak ditemukan. Letakkan model_regresi_linear.joblib di folder output.')
+
+    artifact = load_model()
+
+    model = artifact["model"]
+    imputer = artifact["imputer"]
+    features = artifact["features"]
+    numeric_features = artifact["numeric_features"]
+
+except Exception as e:
+
+    st.error(f"Gagal memuat model: {e}")
     st.stop()
-except Exception as exc:
-    st.error(f'Model gagal dimuat: {exc}')
-    st.stop()
-model, imputer = artifact['model'], artifact['imputer']
-features, numeric_features = artifact['features'], artifact['numeric_features']
-expected_numeric = ['Study_Hours_Per_Day', 'Attendance_Percentage', 'AI_Tools_Usage_Hours', 'Sleep_Hours_Per_Night', 'Previous_GPA']
-expected_features = set(expected_numeric + ['X4a_Concept_Understanding', 'X4b_Summarization'])
-if set(features) != expected_features or set(numeric_features) != set(expected_numeric):
-    st.error('Fitur model berbeda dari fitur yang didukung aplikasi ini.')
-    st.stop()
-st.caption('Input numerik boleh dikosongkan. Nilai kosong diisi dengan median data training.')
-with st.form('input_mahasiswa'):
+
+
+# =========================================================
+# 9. FORM INPUT PREDIKSI
+# =========================================================
+
+st.header("🔍 Prediksi Nilai Mahasiswa")
+
+st.write(
+    "Masukkan informasi mahasiswa untuk memperoleh estimasi "
+    "nilai ujian akhir berdasarkan model regresi yang telah dilatih."
+)
+
+with st.form("prediction_form"):
+
+    # Nama mahasiswa
+    nama = st.text_input(
+        "Nama:Muh Toha Mahfudz 24670113,Dionisius Kristian Rionaldo 24670124",
+        placeholder="Masukkan nama mahasiswa"
+    )
+
+    st.markdown("### Data Akademik dan Kebiasaan Belajar")
+
     left, right = st.columns(2)
+
     with left:
-        study = st.number_input('Jam belajar per hari', 0.0, 24.0, value=None, step=0.1, placeholder='Contoh: 5.0')
-        attendance = st.number_input('Kehadiran (%)', 0.0, 100.0, value=None, step=0.1, placeholder='Contoh: 85')
-        ai_hours = st.number_input('Durasi penggunaan AI (jam)', 0.0, 24.0, value=None, step=0.1, placeholder='Contoh: 1.5')
+
+        study_hours = st.number_input(
+            "Durasi Belajar per Hari (jam)",
+            min_value=0.0,
+            max_value=24.0,
+            value=5.0,
+            step=0.5
+        )
+
+        attendance = st.number_input(
+            "Persentase Kehadiran (%)",
+            min_value=0.0,
+            max_value=100.0,
+            value=80.0,
+            step=1.0
+        )
+
+        ai_hours = st.number_input(
+            "Durasi Penggunaan AI per Hari (jam)",
+            min_value=0.0,
+            max_value=24.0,
+            value=1.0,
+            step=0.5
+        )
+
     with right:
-        sleep = st.number_input('Jam tidur per malam', 0.0, 24.0, value=None, step=0.1, placeholder='Contoh: 7')
-        gpa = st.number_input('IPK sebelumnya', 0.0, 4.0, value=None, step=0.01, format='%.2f', placeholder='Contoh: 3.25')
-        purpose = st.selectbox('Tujuan penggunaan AI', ['Concept Understanding', 'Summarization', 'Direct Assignment Solving'])
-    submitted = st.form_submit_button('Prediksi nilai ujian', use_container_width=True)
+
+        sleep_hours = st.number_input(
+            "Durasi Tidur per Malam (jam)",
+            min_value=0.0,
+            max_value=24.0,
+            value=7.0,
+            step=0.5
+        )
+
+        previous_gpa = st.number_input(
+            "Previous GPA",
+            min_value=0.0,
+            max_value=4.0,
+            value=3.0,
+            step=0.01
+        )
+
+        ai_purpose = st.selectbox(
+            "Tujuan Penggunaan AI",
+            [
+                "Concept Understanding",
+                "Summarization",
+                "Direct Assignment Solving"
+            ]
+        )
+
+    st.divider()
+
+    submitted = st.form_submit_button(
+        "🚀 Prediksi Nilai",
+        use_container_width=True
+    )
+
+
+# =========================================================
+# 10. PROSES PREDIKSI
+# =========================================================
+
 if submitted:
-    data = pd.DataFrame([{
-        'Study_Hours_Per_Day': study, 'Attendance_Percentage': attendance,
-        'AI_Tools_Usage_Hours': ai_hours, 'Sleep_Hours_Per_Night': sleep,
-        'Previous_GPA': gpa,
-        'X4a_Concept_Understanding': int(purpose == 'Concept Understanding'),
-        'X4b_Summarization': int(purpose == 'Summarization'),
-    }])[features].copy()
-    data[numeric_features] = data[numeric_features].apply(pd.to_numeric, errors='coerce')
-    missing = data[numeric_features].isna().iloc[0]
-    missing_names = missing[missing].index.tolist()
-    try:
-        data[numeric_features] = imputer.transform(data[numeric_features])
-        prediction = float(model.predict(data)[0])
-    except Exception as exc:
-        st.error(f'Prediksi gagal: {exc}')
+
+    # Validasi nama
+    if not nama.strip():
+
+        st.warning(
+            "Silakan masukkan nama mahasiswa terlebih dahulu."
+        )
         st.stop()
-    st.subheader('Hasil prediksi')
-    st.metric('Estimasi nilai ujian akhir', f'{prediction:.2f}')
-    if missing_names:
-        st.info('Input kosong diisi menggunakan median training: ' + ', '.join(missing_names))
-    with st.expander('Lihat data yang diproses model'):
-        st.dataframe(data, use_container_width=True)
-    st.caption('Prediksi dengan banyak input kosong perlu ditafsirkan lebih hati-hati.')
+
+    # Membentuk data input sesuai fitur model
+    data = pd.DataFrame([{
+
+        "Study_Hours_Per_Day": study_hours,
+
+        "Attendance_Percentage": attendance,
+
+        "AI_Tools_Usage_Hours": ai_hours,
+
+        "Sleep_Hours_Per_Night": sleep_hours,
+
+        "Previous_GPA": previous_gpa,
+
+        "X4a_Concept_Understanding":
+            1 if ai_purpose == "Concept Understanding" else 0,
+
+        "X4b_Summarization":
+            1 if ai_purpose == "Summarization" else 0
+
+    }])
+
+    # Memastikan urutan fitur sama dengan saat training
+    data = data[features]
+
+    # Penanganan missing value dengan imputer tersimpan
+    data[numeric_features] = imputer.transform(
+        data[numeric_features]
+    )
+
+    # Prediksi
+    prediction = model.predict(data)[0]
+
+    # Membatasi hasil agar tetap dalam rentang nilai 0-100
+    prediction = max(0, min(100, prediction))
+
+
+    # =====================================================
+    # 11. MENAMPILKAN HASIL
+    # =====================================================
+
+    st.divider()
+
+    st.subheader("🎯 Hasil Prediksi")
+
+    st.write(f"**Nama Mahasiswa:** {nama.strip()}")
+
+    st.metric(
+        label="Estimasi Nilai Ujian Akhir",
+        value=f"{prediction:.2f}"
+    )
+
+    if prediction >= 85:
+
+        st.success(
+            "Estimasi nilai berada pada kategori sangat baik."
+        )
+
+    elif prediction >= 70:
+
+        st.info(
+            "Estimasi nilai berada pada kategori baik."
+        )
+
+    elif prediction >= 55:
+
+        st.warning(
+            "Estimasi nilai berada pada kategori cukup."
+        )
+
+    else:
+
+        st.error(
+            "Estimasi nilai berada pada kategori rendah."
+        )
+
+    st.caption(
+        "Hasil merupakan estimasi berdasarkan pola data "
+        "yang dipelajari model, bukan nilai ujian aktual."
+    )
+
+
+    # =====================================================
+    # 12. DETAIL DATA YANG DIPROSES
+    # =====================================================
+
+    with st.expander("Lihat Detail Data yang Digunakan"):
+
+        st.dataframe(
+            data,
+            use_container_width=True
+        )
+
+        st.write("**Tujuan penggunaan AI:**", ai_purpose)
+
